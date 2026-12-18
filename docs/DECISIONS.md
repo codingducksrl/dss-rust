@@ -1503,9 +1503,9 @@ behind (it fills it again with `--clobber`, then publishes it). No checkout pers
 
 Every push and pull request also runs `reuse lint` (pinned reuse 6.3.0) next to `scripts/ci/check-repo.py`, which
 also requires `LICENSES/` to hold exactly the licences in use. The PHP client's PHPUnit suite runs in `checks.yml`
-on PHP 8.1 (Laravel 10), 8.2 and 8.4 (newest Laravel), without the native library. It also passes with
-`composer update --prefer-lowest` (illuminate/http 10.0, guzzlehttp/guzzle 7.3, guzzlehttp/psr7 2.0,
-psr/http-message 1.0).
+on PHP 8.2 and 8.4 (newest Laravel), without the native library. PHP 8.1 and Laravel 10 were dropped (both past
+end of life): on 8.1 Composer resolves Laravel 10, whose `nesbot/carbon` 2.x it refuses for its security
+advisories.
 
 ### Native OCSP/CRL/AIA coverage
 

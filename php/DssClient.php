@@ -17,7 +17,7 @@ use stdClass;
 
 /**
  * Laravel client for dss-server (docs/server.md). Copy this file and DssException.php into the application.
- * Requires PHP 8.1 and Laravel 10 or later (Illuminate\Http\Client).
+ * Requires PHP 8.2 and Laravel 11 or later (Illuminate\Http\Client).
  *
  * Results are the library's JSON as arrays (README.md, "API"). A failed signature is a result, not an exception:
  * check `all_passed` (allPassed()) and each signature's `modified_after_signing` (modifiedAfterSigning()).

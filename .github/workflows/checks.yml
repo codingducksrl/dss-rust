@@ -70,14 +70,14 @@ jobs:
         run: ./mvnw -B test
 
   # The Laravel client (php/): its lint and PHPUnit suite, without the native library and without network beyond
-  # Packagist, with the newest dependencies composer.json allows on each PHP: 8.1 (the lowest it accepts) resolves
-  # to Laravel 10, 8.2 and 8.4 to the newest Laravel. The checks job only runs `php -l` on the client.
+  # Packagist, with the newest dependencies composer.json allows on each PHP: 8.2 (the lowest it accepts) and 8.4.
+  # The checks job only runs `php -l` on the client.
   php-client:
     name: PHP ${{ matrix.php }}
     strategy:
       fail-fast: false
       matrix:
-        php: ["8.1", "8.2", "8.4"]
+        php: ["8.2", "8.4"]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

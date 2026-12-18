@@ -202,8 +202,8 @@ curl -D - -o signed-lt.pdf -F document=@signed-t.pdf -F 'options={"level":"LT"}'
 ## PHP and Laravel
 
 [`php/DssClient.php`](../php/DssClient.php) and [`php/DssException.php`](../php/DssException.php) are a client
-built on Laravel's HTTP client (PHP 8.1 and Laravel 10 or later). That client needs `guzzlehttp/guzzle`,
-which a Laravel application already has; a project that uses `illuminate/http` 10 on its own must require it
+built on Laravel's HTTP client (PHP 8.2 and Laravel 11 or later). That client needs `guzzlehttp/guzzle`,
+which a Laravel application already has; a project that uses `illuminate/http` on its own may have to require it
 (`composer require guzzlehttp/guzzle:^7.2`). Copy the two files into `app/Services/Dss/`, then configure the
 server's address and token file in `config/services.php`:
 
@@ -298,9 +298,7 @@ that fails or times out throws Laravel's `ConnectionException`.
 **Tests.** `php/` has a `composer.json` for the client's own tests, which use Laravel's fake HTTP client, plus
 a few that run Guzzle's real handler against a stand-in server (`tests/fixtures/router.php` under `php -S` on
 127.0.0.1); none needs dss-server or the network: `cd php && composer install && composer lint && composer test`.
-CI runs them on PHP 8.1 (Laravel 10), 8.2 and 8.4 (newest Laravel); they also pass with the lowest versions
-`composer.json` allows (`composer update --prefer-lowest`: `illuminate/http` 10.0, `guzzlehttp/guzzle` 7.3,
-`guzzlehttp/psr7` 2.0, `psr/http-message` 1.0).
+CI runs them on PHP 8.2 and 8.4, with the newest Laravel.
 
 ## Docker
 

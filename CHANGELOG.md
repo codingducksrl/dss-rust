@@ -86,6 +86,8 @@ released yet; the first tag will move "Unreleased" under its version.
 
 ### Changed
 
+- The PHP client (`php/`) requires PHP 8.2 and Laravel 11 or later: PHP 8.1 and Laravel 10, both past end of life,
+  are no longer tested (Composer refuses the `nesbot/carbon` 2.x Laravel 10 needs, for its security advisories).
 - Validation `errors` and `warnings` hold AdES messages only; qualification messages moved to
   `qualification_errors` / `qualification_warnings`.
 - Input normalisation removes up to three nested transport encodings (the third used to be discarded); text that
@@ -148,6 +150,10 @@ released yet; the first tag will move "Unreleased" under its version.
 
 ### Fixed
 
+- Outbound requests (trusted lists, CRL, OCSP, AIA, TSA) no longer try the IPv6 addresses of a host that this machine
+  has no route to (CI runners, AWS Lambda without IPv6). HttpClient reports only the last address's failure, so a
+  TLS refusal of a dual-stack host (such as `ec.europa.eu`) was reported as "No route to host" or "Network is
+  unreachable" instead of its PKIX error.
 - OCSP requests carry a 16-byte nonce instead of DSS's default 32 bytes. ArubaPEC's responders answer a nonce over
   30 bytes with `unauthorized`, so since the nonce was added every ArubaPEC certificate fell back to its CRL (about
   9 MB): slower validation, and LT/LTA extensions and signatures embedding the CRL instead of an OCSP response.

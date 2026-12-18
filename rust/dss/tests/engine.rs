@@ -401,7 +401,10 @@ fn extend_pades() {
         code(engine.extend(&read_fixture("cades/attached-der.p7m"), &lt_options)),
         Some(ErrorCode::ExtensionFailed)
     );
-    assert_eq!(code(engine.extend(b"hello", &lt_options)), Some(ErrorCode::UnsupportedDocument));
+    assert_eq!(
+        code(engine.extend(b"hello", &lt_options)),
+        Some(ErrorCode::UnsupportedDocument)
+    );
     assert_eq!(code(engine.extend(b"", &lt_options)), Some(ErrorCode::InvalidArgument));
     assert_eq!(code(engine.extend_json(&lt, "{}")), Some(ErrorCode::InvalidArgument));
 }

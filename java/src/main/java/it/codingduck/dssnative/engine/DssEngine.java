@@ -24,7 +24,15 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.apache.hc.client5.http.config.ConnectionConfig;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.client5.http.io.HttpClientConnectionManager;
+import org.apache.hc.client5.http.ssl.TlsSocketStrategy;
 import org.apache.hc.client5.http.ssl.TrustAllStrategy;
+import org.apache.hc.core5.http.io.SocketConfig;
+import org.apache.hc.core5.util.TimeValue;
+import org.apache.hc.core5.util.Timeout;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -177,7 +185,7 @@ public final class DssEngine implements AutoCloseable {
     record Loaders(DataLoader http, DataLoader ocsp, DataLoader tl, DataLoader tsa) {
 
         static Loaders of(EngineConfig config) {
-            CommonsDataLoader tlLoader = httpClient(new CommonsDataLoader(), config);
+            CommonsDataLoader tlLoader = httpClient(commonsLoader(), config);
             if (!config.tlVerifyTls) {
                 // Some national TL hosts use server certificates the JDK trust store does not cover (ES and HU in
                 // 2026-10). TL authenticity comes from the XML signature, checked against the LOTL (itself checked
@@ -185,18 +193,29 @@ public final class DssEngine implements AutoCloseable {
                 // adds nothing here. CRL/OCSP/AIA downloads keep normal TLS checks.
                 tlLoader.setTrustStrategy(TrustAllStrategy.INSTANCE);
             }
-            DataLoader http = OutboundFetchPolicy.wrap(httpClient(new CommonsDataLoader(), config), config);
+            DataLoader http = OutboundFetchPolicy.wrap(httpClient(commonsLoader(), config), config);
             if (config.httpCacheMs > 0) {
                 http = new CachingDataLoader(http, config.httpCacheMs);
             }
-            return new Loaders(http, OutboundFetchPolicy.wrap(httpClient(new OCSPDataLoader(), config), config),
+            OCSPDataLoader ocsp = new OCSPDataLoader() {
+                @Override
+                protected HttpClientConnectionManager getConnectionManager() {
+                    return connectionManager(this, getTlsSocketStrategy(), getSocketConfig());
+                }
+            };
+            return new Loaders(http, OutboundFetchPolicy.wrap(httpClient(ocsp, config), config),
                     OutboundFetchPolicy.wrap(tlLoader, config), OutboundFetchPolicy.wrap(tsaLoader(config), config));
         }
     }
 
     /** Sends RFC 3161 requests, with the TSA's credentials if it needs them. Same TLS trust as CRL/OCSP. */
     private static CommonsDataLoader tsaLoader(EngineConfig config) {
-        CommonsDataLoader loader = httpClient(new TimestampDataLoader(), config);
+        CommonsDataLoader loader = httpClient(new TimestampDataLoader() {
+            @Override
+            protected HttpClientConnectionManager getConnectionManager() {
+                return connectionManager(this, getTlsSocketStrategy(), getSocketConfig());
+            }
+        }, config);
         if (config.tsaUsername != null) {
             // Any auth scheme the server asks for, on the TSA's host and port (-1 when the URL has none: any port).
             loader.addAuthentication(config.tsaUrl.getHost(), config.tsaUrl.getPort(), null, config.tsaUsername,
@@ -204,6 +223,32 @@ public final class DssEngine implements AutoCloseable {
             loader.setPreemptiveAuthentication(true);
         }
         return loader;
+    }
+
+    private static CommonsDataLoader commonsLoader() {
+        return new CommonsDataLoader() {
+            @Override
+            protected HttpClientConnectionManager getConnectionManager() {
+                return connectionManager(this, getTlsSocketStrategy(), getSocketConfig());
+            }
+        };
+    }
+
+    /** DSS's connection manager ({@code CommonsDataLoader#getConnectionManager}), with {@link ReachableDnsResolver}. */
+    private static HttpClientConnectionManager connectionManager(CommonsDataLoader loader, TlsSocketStrategy tls,
+                                                                 SocketConfig socket) {
+        PoolingHttpClientConnectionManager manager = PoolingHttpClientConnectionManagerBuilder.create()
+                .setTlsSocketStrategy(tls)
+                .setDefaultSocketConfig(socket)
+                .setMaxConnTotal(loader.getConnectionsMaxTotal())
+                .setMaxConnPerRoute(loader.getConnectionsMaxPerRoute())
+                .setDnsResolver(ReachableDnsResolver.INSTANCE)
+                .build();
+        manager.setDefaultConnectionConfig(ConnectionConfig.custom()
+                .setConnectTimeout(Timeout.ofMilliseconds(loader.getTimeoutConnection()))
+                .setTimeToLive(TimeValue.ofMilliseconds(loader.getConnectionTimeToLive()))
+                .build());
+        return manager;
     }
 
     /** Timeouts, redirects, proxy and trust store from {@code config.http}, on one of DSS's HTTP clients. */

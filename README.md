@@ -348,7 +348,7 @@ builds 1.2.0 everywhere, from the library to the package names. The repository i
 placeholder `0.0.0-dev`, which local and non-release builds report.
 
 Every push to main and every pull request runs `.github/workflows/checks.yml` (repository rules, `reuse lint`,
-script tests, syntax checks, cargo fmt, JVM tests, the PHP client's tests on PHP 8.1, 8.2 and 8.4: a few minutes
+script tests, syntax checks, cargo fmt, JVM tests, the PHP client's tests on PHP 8.2 and 8.4: a few minutes
 on Linux). `.github/workflows/security.yml` runs cargo-deny and
 osv-scanner every Monday and when dependency manifests change, and fails when a newer GraalVM CE release than the
 pinned one is out; Dependabot proposes version bumps.
