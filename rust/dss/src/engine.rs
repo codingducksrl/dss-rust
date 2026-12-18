@@ -362,11 +362,11 @@ impl Engine {
             .validate_with_contents_json(document, options_json, contents)
     }
 
-    /// Extends the signatures of a PDF to PAdES-BASELINE-T, -LT or -LTA: for LT, the certificates and
-    /// revocation data they need (fetched online unless [`Config::revocation`] is offline); for T and LTA, also
-    /// a document timestamp from [`Config::tsa`] (a B-level signature going to LT needs that timestamp first, so
-    /// it needs the TSA too). Signatures already above the target level are left as they are. Validate the
-    /// result to see the new level.
+    /// Extends the signatures of a PDF to PAdES-BASELINE-T, -LT or -LTA, or of a CMS to CAdES-BASELINE-T, -LT or
+    /// -LTA: for LT, the certificates and revocation data they need (fetched online unless [`Config::revocation`]
+    /// is offline); for T and LTA, also a timestamp from [`Config::tsa`] (a B-level signature going to LT needs
+    /// that timestamp first, so it needs the TSA too). Signatures already above the target level are left as they
+    /// are. Validate the result to see the new level.
     ///
     /// DSS checks the signatures first. It refuses with [`ErrorCode::ExtensionFailed`] when one does not
     /// validate, a certificate is revoked or expired, revocation data is missing (and cannot be fetched), every
@@ -376,7 +376,7 @@ impl Engine {
         self.uncancellable().extend(document, options)
     }
 
-    /// As [`extend`](Self::extend), with options and result as the library's raw JSON, plus the extended PDF.
+    /// As [`extend`](Self::extend), with options and result as the library's raw JSON, plus the extended document.
     pub fn extend_json(&self, document: &[u8], options_json: &str) -> Result<(String, Vec<u8>)> {
         self.uncancellable().extend_json(document, options_json)
     }

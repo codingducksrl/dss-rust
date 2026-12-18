@@ -12,8 +12,9 @@ import java.util.Map;
 import eu.europa.esig.dss.enumerations.SignatureLevel;
 
 /**
- * Outcome of {@link DssEngine#extend}: the extended document, which is the input PDF (after any base64/PEM
- * decoding) followed by an incremental update. DSS appends one even when it has no new validation data.
+ * Outcome of {@link DssEngine#extend}: the extended document. A PDF is the input (after any base64/PEM decoding)
+ * followed by an incremental update, which DSS appends even when it has no new validation data; a CMS is rewritten
+ * with the new timestamps and validation data.
  */
 public record ExtensionResult(byte[] document, String containerType, List<String> transformations,
                               SignatureLevel level) {

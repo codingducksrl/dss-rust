@@ -170,7 +170,7 @@ public final class DssJsonApi {
     }
 
     /**
-     * Extends the signatures of a PDF ({@link DssEngine#extend}). As in {@link #validate(ByteBuffer, String)},
+     * Extends the signatures of a PDF or CMS ({@link DssEngine#extend}). As in {@link #validate(ByteBuffer, String)},
      * the document is copied into the Java heap inside the error handling.
      */
     public static DocumentResult extend(ByteBuffer document, String optionsJson) {

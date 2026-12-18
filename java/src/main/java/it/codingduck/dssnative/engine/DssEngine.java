@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -31,6 +32,9 @@ import org.slf4j.event.Level;
 
 import eu.europa.esig.dss.alert.LogOnStatusAlert;
 import eu.europa.esig.dss.alert.exception.AlertException;
+import eu.europa.esig.dss.cades.CAdESSignatureParameters;
+import eu.europa.esig.dss.cades.signature.CAdESService;
+import eu.europa.esig.dss.cades.validation.CMSDocumentAnalyzer;
 import eu.europa.esig.dss.cades.validation.CMSDocumentValidator;
 import eu.europa.esig.dss.enumerations.DigestAlgorithm;
 import eu.europa.esig.dss.enumerations.SignatureLevel;
@@ -56,6 +60,7 @@ import eu.europa.esig.dss.service.http.proxy.ProxyConfig;
 import eu.europa.esig.dss.service.http.proxy.ProxyProperties;
 import eu.europa.esig.dss.service.ocsp.OnlineOCSPSource;
 import eu.europa.esig.dss.service.tsp.OnlineTSPSource;
+import eu.europa.esig.dss.signature.SignatureRequirementsChecker;
 import eu.europa.esig.dss.spi.DSSSecurityProvider;
 import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.client.http.DataLoader;
@@ -64,6 +69,7 @@ import eu.europa.esig.dss.spi.exception.IllegalInputException;
 import eu.europa.esig.dss.spi.policy.SignaturePolicyProvider;
 import eu.europa.esig.dss.spi.signature.AdvancedSignature;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
+import eu.europa.esig.dss.spi.validation.analyzer.DefaultDocumentAnalyzer;
 import eu.europa.esig.dss.spi.validation.executor.CompleteValidationContextExecutor;
 import eu.europa.esig.dss.spi.x509.CommonCertificateSource;
 import eu.europa.esig.dss.spi.x509.CommonTrustedCertificateSource;
@@ -418,7 +424,9 @@ public final class DssEngine implements AutoCloseable {
      * Extends every signature of a PDF to {@code options.level} (PAdES-BASELINE-T, -LT or -LTA) with DSS's
      * {@link PAdESService}. The result is the PDF followed by an incremental update: a DSS dictionary with the
      * certificates, CRLs and OCSP responses DSS collected (online unless {@code revocation} is offline) and, for T
-     * and LTA, a document timestamp from {@code tsa.url}.
+     * and LTA, a document timestamp from {@code tsa.url}. A CMS is extended the same way to CAdES-BASELINE-T, -LT or
+     * -LTA with {@link CAdESService}: a signature timestamp, the certificates and revocation data in the SignedData,
+     * an archive timestamp.
      *
      * <p>Signatures already above the target are left as they are (with a warning in the log) while the others
      * are raised, so a B signature added to an LTA document can still be extended. DSS refuses ({@link
@@ -435,28 +443,47 @@ public final class DssEngine implements AutoCloseable {
         }
         TrustedListManager.Snapshot snapshot = trustSnapshot();
         InputNormalizer.Normalized input = InputNormalizer.normalize(document);
-        if (input.type() == InputNormalizer.Type.CMS) {
+        boolean cms = input.type() == InputNormalizer.Type.CMS;
+        if (!cms && input.type() != InputNormalizer.Type.PDF) {
             throw new DssError(DssError.Code.UNSUPPORTED_DOCUMENT,
-                    "only PAdES signatures (PDF) can be extended, this is a CMS/CAdES document");
-        }
-        if (input.type() != InputNormalizer.Type.PDF) {
-            throw new DssError(DssError.Code.UNSUPPORTED_DOCUMENT,
-                    "not a PDF document (also tried base64 and PEM decoding)");
+                    "not a PDF or CMS/CAdES document (also tried base64 and PEM decoding)");
         }
         checkLimits(input, DssError.Code.EXTENSION_FAILED, "extending");
         CommonCertificateVerifier verifier = certificateVerifier(snapshot);
-        PAdESService service = new PAdESService(verifier);
-        service.setPdfObjFactory(pdfObjFactory());
-        service.setTspSource(tspSource(verifier, DssError.Code.EXTENSION_FAILED));
-        PAdESSignatureParameters parameters = new PAdESSignatureParameters();
-        parameters.setSignatureLevel(options.level.pades);
+        TSPSource tsp = tspSource(verifier, DssError.Code.EXTENSION_FAILED);
+        SignatureLevel level = cms ? options.level.cades : options.level.pades;
         DSSDocument doc = new InMemoryDocument(input.bytes(),
-                options.filename != null ? options.filename : "document.pdf");
+                options.filename != null ? options.filename : cms ? "document.p7m" : "document.pdf");
 
         byte[] extended;
         try {
-            assertExtensionPossible(doc, options.level, verifier, parameters);
-            extended = DSSUtils.toByteArray(service.extendDocument(doc, parameters));
+            if (cms) {
+                CAdESService service = new CAdESService(verifier);
+                service.setTspSource(tsp);
+                CAdESSignatureParameters parameters = new CAdESSignatureParameters();
+                parameters.setSignatureLevel(level);
+                CMSDocumentAnalyzer analyzer = new CMSDocumentAnalyzer(doc);
+                assertExtensionPossible(analyzer, level, verifier, signatures -> {
+                    new SignatureRequirementsChecker(verifier, parameters).assertCertificateChainValidForLTLevel(
+                            signatures);
+                    analyzer.getValidationData(signatures);
+                });
+                extended = DSSUtils.toByteArray(service.extendDocument(doc, parameters));
+            } else {
+                PAdESService service = new PAdESService(verifier);
+                service.setPdfObjFactory(pdfObjFactory());
+                service.setTspSource(tsp);
+                PAdESSignatureParameters parameters = new PAdESSignatureParameters();
+                parameters.setSignatureLevel(level);
+                PDFDocumentAnalyzer analyzer = new PDFDocumentAnalyzer(doc);
+                analyzer.setPdfObjFactory(pdfObjFactory());
+                assertExtensionPossible(analyzer, level, verifier, signatures -> {
+                    new PAdESSignatureRequirementsChecker(verifier, parameters)
+                            .assertCertificateChainValidForLTLevel(signatures);
+                    analyzer.getValidationData(signatures, analyzer.getDetachedTimestamps());
+                });
+                extended = DSSUtils.toByteArray(service.extendDocument(doc, parameters));
+            }
         } catch (DssError e) {
             throw e;
         } catch (RuntimeException e) {
@@ -467,7 +494,7 @@ public final class DssEngine implements AutoCloseable {
             throw new DssError(DssError.Code.EXTENSION_FAILED, "DSS could not extend the signatures: "
                     + describe(e), e);
         }
-        return new ExtensionResult(extended, input.type().name(), input.transformations(), options.level.pades);
+        return new ExtensionResult(extended, input.type().name(), input.transformations(), level);
     }
 
     /**
@@ -475,10 +502,9 @@ public final class DssEngine implements AutoCloseable {
      * {@code revocation} offline, that the signatures to be raised to LT already have their revocation data.
      * DSS itself would ask for the document timestamp first and refuse afterwards, spending a token for nothing.
      */
-    private void assertExtensionPossible(DSSDocument doc, ExtensionOptions.Level level,
-                                         CommonCertificateVerifier verifier, PAdESSignatureParameters parameters) {
-        PDFDocumentAnalyzer analyzer = new PDFDocumentAnalyzer(doc);
-        analyzer.setPdfObjFactory(pdfObjFactory());
+    private void assertExtensionPossible(DefaultDocumentAnalyzer analyzer, SignatureLevel level,
+                                         CommonCertificateVerifier verifier,
+                                         Consumer<List<AdvancedSignature>> assertLtData) {
         analyzer.setCertificateVerifier(verifier);
         // As DSS's extension configures its analyzer: the executor that refuses on missing revocation data.
         analyzer.setValidationContextExecutor(CompleteValidationContextExecutor.INSTANCE);
@@ -486,26 +512,23 @@ public final class DssEngine implements AutoCloseable {
         if (signatures.isEmpty()) {
             return; // DSS reports "No signatures found to be extended!"
         }
-        int target = rank(level.pades);
+        int target = rank(level);
         boolean anyBelowOrAt = false;
         boolean anyBelowLt = false;
         for (AdvancedSignature signature : signatures) {
             int current = rank(signature.getDataFoundUpToLevel());
             anyBelowOrAt |= current <= target;
-            anyBelowLt |= current < rank(SignatureLevel.PAdES_BASELINE_LT);
+            anyBelowLt |= current < LT;
         }
         if (!anyBelowOrAt) {
             throw new DssError(DssError.Code.EXTENSION_FAILED, "DSS could not extend the signatures: every "
-                    + "signature is already extended with a higher level than " + level.pades);
+                    + "signature is already extended with a higher level than " + level);
         }
-        if (config.revocation == EngineConfig.Revocation.OFFLINE && anyBelowLt && target >= rank(
-                SignatureLevel.PAdES_BASELINE_LT)) {
-            // What DSS collects for the DSS dictionary after adding the T level, and refuses when revocation data
+        if (config.revocation == EngineConfig.Revocation.OFFLINE && anyBelowLt && target >= LT) {
+            // What DSS collects for the validation data after adding the T level, and refuses when revocation data
             // is missing; here with the document's own data only, which is all an offline engine will ever have.
             try {
-                new PAdESSignatureRequirementsChecker(verifier, parameters).assertCertificateChainValidForLTLevel(
-                        signatures);
-                analyzer.getValidationData(signatures, analyzer.getDetachedTimestamps());
+                assertLtData.accept(signatures);
             } catch (AlertException | IllegalInputException e) {
                 throw new DssError(DssError.Code.EXTENSION_FAILED, "DSS could not extend the signatures: "
                         + e.getMessage() + " (revocation is \"offline\", so the data cannot be fetched; the "
@@ -514,14 +537,16 @@ public final class DssEngine implements AutoCloseable {
         }
     }
 
+    private static final int LT = 2;
+
     private static int rank(SignatureLevel level) {
         if (level == null) {
             return 0;
         }
         return switch (level) {
-            case PAdES_BASELINE_T -> 1;
-            case PAdES_BASELINE_LT -> 2;
-            case PAdES_BASELINE_LTA -> 3;
+            case PAdES_BASELINE_T, CAdES_BASELINE_T -> 1;
+            case PAdES_BASELINE_LT, CAdES_BASELINE_LT -> LT;
+            case PAdES_BASELINE_LTA, CAdES_BASELINE_LTA -> 3;
             default -> 0;
         };
     }

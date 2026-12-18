@@ -377,7 +377,7 @@ class DssJsonApiTest {
         assertNull(refused.document());
         assertError(DssJsonApi.extend(pdf, null).json(), "INVALID_ARGUMENT");
         assertError(DssJsonApi.extend(pdf, "{\"level\":\"LTA\"}").json(), "EXTENSION_FAILED"); // no TSA
-        assertError(DssJsonApi.extend(Fixtures.read("cades/attached-der.p7m"), lt).json(), "UNSUPPORTED_DOCUMENT");
+        assertError(DssJsonApi.extend("hello".getBytes(StandardCharsets.US_ASCII), lt).json(), "UNSUPPORTED_DOCUMENT");
         assertError(DssJsonApi.extend((java.nio.ByteBuffer) null, lt).json(), "INVALID_ARGUMENT");
     }
 

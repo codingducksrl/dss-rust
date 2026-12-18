@@ -396,10 +396,12 @@ fn extend_pades() {
         code(engine.extend(&read_fixture("tampered/pades/b-lt.pdf"), &lt_options)),
         Some(ErrorCode::ExtensionFailed)
     );
+    // A CMS is extended too: this B one needs a timestamp, and there is no TSA.
     assert_eq!(
         code(engine.extend(&read_fixture("cades/attached-der.p7m"), &lt_options)),
-        Some(ErrorCode::UnsupportedDocument)
+        Some(ErrorCode::ExtensionFailed)
     );
+    assert_eq!(code(engine.extend(b"hello", &lt_options)), Some(ErrorCode::UnsupportedDocument));
     assert_eq!(code(engine.extend(b"", &lt_options)), Some(ErrorCode::InvalidArgument));
     assert_eq!(code(engine.extend_json(&lt, "{}")), Some(ErrorCode::InvalidArgument));
 }

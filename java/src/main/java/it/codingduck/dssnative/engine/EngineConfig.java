@@ -111,7 +111,7 @@ public final class EngineConfig {
     public final Set<ReportKind> defaultReports;
     public final boolean requireTrustedLists;
     public final List<Path> extraTrustedCertificates;
-    /** RFC 3161 timestamping service used by {@code extend} (PAdES T and LTA); null when none is configured. */
+    /** RFC 3161 timestamping service used by {@code extend} (T and LTA); null when none is configured. */
     public final URI tsaUrl;
     /** HTTP Basic credentials for the TSA; both null when it needs none. Only accepted with an https {@link #tsaUrl}. */
     public final String tsaUsername;

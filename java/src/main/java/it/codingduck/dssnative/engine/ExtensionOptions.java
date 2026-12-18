@@ -14,16 +14,18 @@ import eu.europa.esig.dss.enumerations.SignatureLevel;
 /** Per-call options of {@link DssEngine#extend}, parsed from {@code options_json}. */
 public final class ExtensionOptions {
 
-    /** Target level. The format follows the document: PAdES for a PDF (the only kind extended for now). */
+    /** Target level. The format follows the document: PAdES for a PDF, CAdES for a CMS. */
     public enum Level {
-        T(SignatureLevel.PAdES_BASELINE_T),
-        LT(SignatureLevel.PAdES_BASELINE_LT),
-        LTA(SignatureLevel.PAdES_BASELINE_LTA);
+        T(SignatureLevel.PAdES_BASELINE_T, SignatureLevel.CAdES_BASELINE_T),
+        LT(SignatureLevel.PAdES_BASELINE_LT, SignatureLevel.CAdES_BASELINE_LT),
+        LTA(SignatureLevel.PAdES_BASELINE_LTA, SignatureLevel.CAdES_BASELINE_LTA);
 
         final SignatureLevel pades;
+        final SignatureLevel cades;
 
-        Level(SignatureLevel pades) {
+        Level(SignatureLevel pades, SignatureLevel cades) {
             this.pades = pades;
+            this.cades = cades;
         }
     }
 

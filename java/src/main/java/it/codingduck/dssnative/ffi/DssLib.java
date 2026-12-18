@@ -220,8 +220,9 @@ public final class DssLib {
     }
 
     @CEntryPoint(name = "dss_extend", documentation = {
-            "Extends the signatures of a PDF of len bytes to PAdES-BASELINE-T, -LT or -LTA (options_json \"level\").",
-            "On success *out_document receives the extended PDF (*out_len bytes; release it with dss_free).",
+            "Extends the signatures of a PDF of len bytes to PAdES-BASELINE-T, -LT or -LTA, or of a CMS to",
+            "CAdES-BASELINE-T, -LT or -LTA (options_json \"level\").",
+            "On success *out_document receives the extended document (*out_len bytes; release it with dss_free).",
             "Otherwise *out_document is NULL and *out_len 0. The input buffer is only read during the call."})
     public static CCharPointer extend(IsolateThread thread, @CConst CCharPointer bytes,
                                       @CTypedef(name = "size_t") UnsignedWord len,

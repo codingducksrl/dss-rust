@@ -6,7 +6,7 @@
 //! ```text
 //! dss-cli validate <file> [--detached <file>]... [--report detailed|etsi|diagnostic --out-dir <dir>] [--json]
 //! dss-cli validate-batch --cases <file> [--validation-time <instant>] [--parallel <n>]
-//! dss-cli extend <file.pdf> --level t|lt|lta --out <file.pdf> [--json]
+//! dss-cli extend <file.pdf|file.p7m> --level t|lt|lta --out <file> [--json]
 //! dss-cli sign prepare <file> --mode cms|signature-value --level b|t|lt|lta --request <request.json> [...]
 //!                      [--visible-field <name> | --visible-page <n> --visible-rect x,y,w,h] [--visible-text ...]
 //! dss-cli sign complete <file> --request <request.json> --signature <file> --out <file> [--json]
@@ -81,7 +81,7 @@ fn eprint_line(line: std::fmt::Arguments) {
 #[command(
     name = "dss-cli",
     version,
-    about = "Validate CAdES/PAdES signatures with EU DSS, extend PAdES signatures, sign with an external signer; \
+    about = "Validate CAdES/PAdES signatures with EU DSS, extend them, sign with an external signer; \
              manage EU trusted lists",
     after_help = EXIT_STATUS
 )]
@@ -227,7 +227,7 @@ enum Command {
     /// Validate many documents with one engine; one JSON line per document on stdout (used by
     /// scripts/diff-vs-jvm.sh).
     ValidateBatch(BatchArgs),
-    /// Extend the signatures of a PDF to PAdES-BASELINE-T, -LT or -LTA and write the result.
+    /// Extend the signatures of a PDF or CMS to PAdES- or CAdES-BASELINE-T, -LT or -LTA and write the result.
     Extend(ExtendArgs),
     /// Sign with a key held elsewhere: `prepare` gives the digest to send to the signer, `complete` builds the
     /// signed document from what it returned.
@@ -279,7 +279,7 @@ struct ExtendArgs {
     /// lta both. Needs a TSA (--tsa-url) for t and lta, and for lt when a signature has no timestamp yet (B level).
     #[arg(long, value_enum)]
     level: LevelArg,
-    /// Where to write the extended PDF (may be the input: it is replaced only once the result is complete).
+    /// Where to write the extended document (may be the input: it is replaced only once the result is complete).
     #[arg(long, short)]
     out: PathBuf,
     /// Print the result as JSON.

@@ -9,8 +9,8 @@ European Commission or the DSS project; it uses DSS, unmodified, under DSS's lic
 
 - Validates **CAdES** (`.p7m`, `.p7s`, Italian `.p7m.p7m`, BER, base64) and **PAdES** signatures and returns DSS's
   own reports.
-- **Extends PAdES** signatures to BASELINE-T, -LT or -LTA, e.g. a PAdES-T to PAdES-LT by embedding the
-  certificates and revocation data it needs.
+- **Extends PAdES and CAdES** signatures to BASELINE-T, -LT or -LTA, e.g. a PAdES-T to PAdES-LT or a CAdES-T to
+  CAdES-LT by embedding the certificates and revocation data it needs.
 - **Signs with a key held elsewhere** (a remote signing service, an HSM), as CAdES or PAdES, BASELINE-B to -LTA.
   DSS builds the document; the external signer only sees a digest and returns a CMS or a bare signature value.
 - Owns the **EU trusted lists** (LOTL + national TLs): loads them from an on-disk cache at startup (offline),
@@ -33,9 +33,9 @@ European Commission or the DSS project; it uses DSS, unmodified, under DSS's lic
 
 - **Formats:** XAdES, JAdES and ASiC containers are neither validated nor signed; an XML, JSON or ZIP document is
   `UNSUPPORTED_DOCUMENT`. Only PDF (PAdES) and CMS (CAdES) are.
-- **Extension** takes PDFs only: a CAdES signature reaches T, LT or LTA when it is signed, not afterwards. A PDF
-  whose only "signature" is a document timestamp cannot be extended or renewed (DSS: "No signatures found to be
-  extended!"); there is no timestamp-only operation.
+- **Extension:** a PDF whose only "signature" is a document timestamp cannot be extended or renewed (DSS: "No
+  signatures found to be extended!"); there is no timestamp-only operation. A detached CMS (`.p7s`) is not
+  extended: there is no way to pass its content.
 - **Signing:** no co-signatures or counter-signatures of CMS (a `.p7m` given to CAdES becomes a `.p7m.p7m`), no
   RSASSA-PSS signature values, no XAdES/JAdES/ASiC.
 - **Validation policy:** DSS's default `constraint.xml` only; no custom policy, and a signature policy a document
@@ -429,7 +429,7 @@ heap size and TLS trust are covered in [`docs/native-library.md`](docs/native-li
 | `dss_tl_export_snapshot(&out_snapshot, &out_len)` | `exportTlSnapshot` | The loaded TLs as a snapshot file, for `tl_snapshot`. It comes back like `dss_extend`'s document; the result JSON describes it. |
 | `dss_validate(bytes, len, options_json)` | `validate` | Validates a PDF or CMS document. |
 | `dss_validate_with_contents(bytes, len, count, names, contents, lens, options_json)` | `validate` | As `dss_validate`, with the signed content of a detached signature as `count` binary buffers (`contents[i]` of `lens[i]` bytes, named `names[i]`; `names` or an entry may be `NULL`) instead of base64 inside `options_json`. They are added to `detached_contents` before any entry the JSON carries. `count` is at most 1024; a `NULL` or empty content, a content over 2^31-9 bytes and a malformed name are `INVALID_ARGUMENT`. The buffers are only read during the call, and binary end to end: the engine copies each one once, never as base64, and a content too large for the heap is `INTERNAL_ERROR`. |
-| `dss_extend(bytes, len, options_json, &out_document, &out_len)` | `extend` | Extends the signatures of a PDF to PAdES-BASELINE-T, -LT or -LTA. On success the extended PDF comes back in `*out_document` (`*out_len` bytes), otherwise `NULL`. |
+| `dss_extend(bytes, len, options_json, &out_document, &out_len)` | `extend` | Extends the signatures of a PDF to PAdES-BASELINE-T, -LT or -LTA, or of a CMS to CAdES-BASELINE-T, -LT or -LTA. On success the extended document comes back in `*out_document` (`*out_len` bytes), otherwise `NULL`. |
 | `dss_sign_prepare(bytes, len, options_json)` | `prepareSignature` | Signing, step 1: the digest the external signer must sign. No network. |
 | `dss_sign_complete(bytes, len, options_json, signature, signature_len, &out_document, &out_len)` | `completeSignature` | Step 2: the signed document, from what the external signer returned. It comes back like `dss_extend`'s. |
 | `dss_version()` | `version` | `library`, `dss` and `runtime` (the GraalVM runtime) versions, and `api_version`: the integer version of the C/JSON contract, bumped only on an incompatible change (a removed or renamed field, a changed verdict or error-code meaning, a changed C signature), never on an additive one. A caller built for another API version should refuse the library; one that omits the field predates the check and counts as version 1. Works before `dss_init`. |
@@ -644,8 +644,10 @@ anyway, so it changes no verdict.
   "level": "LT",                       // required: "T", "LT" or "LTA" (any case)
   "filename": "contract.pdf"           // name used in DSS's messages
 }
-// result_json; the extended PDF itself comes back in *out_document
+// result_json; the extended document itself comes back in *out_document
 { "ok": true, "container": "PDF", "transformations": [], "level": "PAdES-BASELINE-LT" }
+// for a CMS
+{ "ok": true, "container": "CMS", "transformations": [], "level": "CAdES-BASELINE-LT" }
 ```
 
 DSS's `PAdESService` extends **every** signature in the PDF. The result is the input PDF (base64/PEM decoded, if
@@ -683,8 +685,11 @@ before its first successful refresh: extension refuses there with `TRUSTED_LISTS
 embeds the token unchecked. To have the check from the first call, seed the TL cache or list the TSA's chain in
 `extra_trusted_certificates`.
 
-Only PDFs are extended: CMS/CAdES input is `UNSUPPORTED_DOCUMENT`. The TSA's HTTPS server is trusted like the
-CRL/OCSP servers (see [native-library.md](docs/native-library.md#tls-which-cas-are-trusted)).
+A CMS (an enveloping `.p7m`) is extended the same way with DSS's `CAdESService`, with the same checks and errors:
+**T** adds a signature timestamp to each signature below T, **LT** adds the certificates and revocation data to
+the SignedData, **LTA** adds an archive timestamp. The result is the CMS rewritten with them: the signed content,
+signed attributes, signature values and existing unsigned attributes are kept. The TSA's HTTPS server is trusted
+like the CRL/OCSP servers (see [native-library.md](docs/native-library.md#tls-which-cas-are-trusted)).
 
 Known DSS issue: on a PDF with a signed field whose `/Lock` restricts all fields (FieldMDP `Action=All`), DSS
 6.5.1 reports the document timestamp its own LTA extension adds as a change the lock forbids (a `FieldMDP` /
@@ -976,7 +981,7 @@ After it starts from a snapshot, the engine behaves as usual:
 | `TRUSTED_LISTS_NOT_LOADED` | No trusted list loaded and `require_trusted_lists` is true | `TrustedListsNotLoaded` |
 | `REFRESH_IN_PROGRESS` | An online refresh is already running | `RefreshInProgress` |
 | `TL_REFRESH_FAILED` | The online refresh published no lists; the previous ones are kept (see `dss_tl_status`) | `TlRefreshFailed` |
-| `UNSUPPORTED_DOCUMENT` | Neither a PDF nor a CMS; CMS given to `dss_extend`; a PDF that needs a user password | `UnsupportedDocument` |
+| `UNSUPPORTED_DOCUMENT` | Neither a PDF nor a CMS; a PDF that needs a user password | `UnsupportedDocument` |
 | `VALIDATION_FAILED` | DSS could not validate the document (unparseable, over a `limits` bound) | `ValidationFailed` |
 | `EXTENSION_FAILED` | DSS refused to extend the signatures (see "Extension") | `ExtensionFailed` |
 | `SIGNING_FAILED` | The signature cannot be completed as asked (see "Signing") | `SigningFailed` |

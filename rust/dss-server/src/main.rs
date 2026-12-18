@@ -68,7 +68,7 @@ const CONFIG_REPLACES: [&str; 14] = [
 #[command(
     name = "dss-server",
     version,
-    about = "EU DSS over HTTP: validate CAdES/PAdES signatures, extend PAdES signatures, sign with an external \
+    about = "EU DSS over HTTP: validate CAdES/PAdES signatures, extend them, sign with an external \
              signer. One engine for every request; the trusted lists are refreshed on a schedule"
 )]
 struct Args {

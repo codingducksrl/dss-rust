@@ -39,6 +39,11 @@ released yet; the first tag will move "Unreleased" under its version.
 
 ### Added
 
+- `dss_extend` (and `Engine::extend`, `dss-cli extend`, `dss-server`'s `POST /extend`) extends a CMS too: an
+  enveloping CAdES to CAdES-BASELINE-T, -LT or -LTA with DSS's `CAdESService`, with the same checks and errors as a
+  PDF. The result has `"container": "CMS"` and a CAdES `level`; `dss-server` answers it as
+  `application/pkcs7-mime`. A CMS used to be `UNSUPPORTED_DOCUMENT`; PDFs are extended as before. A detached CMS
+  (`.p7s`) is `EXTENSION_FAILED`.
 - Error code `TSA_FAILED` (Rust `ErrorCode::TsaFailed`, HTTP 502): the TSA could not be reached or returned a
   token the engine refuses. `TL_REFRESH_FAILED` is now raised when an online refresh published nothing.
 - `config_json`: `limits` (`max_pdf_pages`, `max_pdf_signatures`, `max_pdf_annotations_per_page`,

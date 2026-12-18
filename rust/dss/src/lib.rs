@@ -21,8 +21,8 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
-//! [`Engine::extend`] raises PAdES signatures to T, LT or LTA, e.g. a PAdES-T to PAdES-LT by embedding the
-//! revocation data its certificates need.
+//! [`Engine::extend`] raises PAdES and CAdES signatures to T, LT or LTA, e.g. a PAdES-T to PAdES-LT by embedding
+//! the revocation data its certificates need.
 //!
 //! [`Engine::prepare_signature`] and [`Engine::complete_signature`] sign with a key held elsewhere (a remote
 //! signing service, an HSM): DSS builds the CAdES or PAdES document, the external signer only ever sees a digest.

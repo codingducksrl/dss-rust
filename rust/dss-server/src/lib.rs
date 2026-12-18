@@ -7,7 +7,7 @@
 //! | Endpoint | Request | Response |
 //! |---|---|---|
 //! | `POST /validate` | multipart: `document`, `options`?, `detached`* | the library's result JSON |
-//! | `POST /extend` | multipart: `document`, `options` | the extended PDF; the result JSON in `Dss-Result` |
+//! | `POST /extend` | multipart: `document`, `options` | the extended PDF or CMS; the result JSON in `Dss-Result` |
 //! | `POST /sign/prepare` | multipart: `document`, `options` | the library's result JSON |
 //! | `POST /sign/complete` | multipart: `document`, `options`, `signature` | the signed document; `Dss-Result` |
 //! | `GET /tl/status` | | the library's trusted-list status JSON |
@@ -356,7 +356,12 @@ async fn extend(
         e.cancellable(token).extend_json(&document, &options)
     })
     .await?;
-    document_response(&parse_result(&json)?, pdf, "application/pdf")
+    let result = parse_result(&json)?;
+    let content_type = match result.get("container").and_then(Value::as_str) {
+        Some("CMS") => "application/pkcs7-mime",
+        _ => "application/pdf",
+    };
+    document_response(&result, pdf, content_type)
 }
 
 /// Signing passes the options on untouched, filename included: `complete` must get exactly what `prepare` got,

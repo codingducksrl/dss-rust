@@ -72,6 +72,17 @@ class ExtensionTest {
         return t.http.hits(TestPki.TSA_URL);
     }
 
+    private static byte[] signatureTimestamp(byte[] cms) {
+        try {
+            org.bouncycastle.cms.SignerInformation signer = new org.bouncycastle.cms.CMSSignedData(cms)
+                    .getSignerInfos().getSigners().iterator().next();
+            return signer.getUnsignedAttributes().get(
+                    org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers.id_aa_signatureTimeStampToken).getEncoded();
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+    }
+
     private static void assertValidatesAs(DssEngine e, byte[] pdf, String format) {
         ValidationResult v = e.validate(pdf, ValidationOptions.DEFAULT);
         assertEquals(List.of(PASSED), FixtureValidationTest.verdicts(v));
@@ -202,9 +213,49 @@ class ExtensionTest {
     }
 
     @Test
-    void onlyPdfsAreExtended() {
-        fails(DssError.Code.UNSUPPORTED_DOCUMENT, () -> engine.extend(Fixtures.read("cades/attached-der.p7m"),
-                to(Level.LT)));
+    void cadesGoesThroughEveryLevel() {
+        int hits = tsaHits();
+        ExtensionResult t = engine.extend(Fixtures.read("cades/attached-der.p7m"), to(Level.T));
+        assertEquals(hits + 1, tsaHits(), "a signature timestamp");
+        assertEquals("CMS", t.containerType());
+        assertEquals("CAdES-BASELINE-T", t.level().toString());
+        assertValidatesAs(engine, t.document(), "CAdES-BASELINE-T");
+        assertNotEquals(List.of(PASSED), FixtureValidationTest.verdicts(offline.validate(t.document(),
+                ValidationOptions.DEFAULT)), "without LT, offline validation lacks revocation data");
+
+        // T to LT needs no timestamp: it works without a TSA.
+        ExtensionResult lt = noTsa.extend(t.document(), to(Level.LT));
+        assertEquals("CAdES-BASELINE-LT", lt.level().toString());
+        assertArrayEquals(signatureTimestamp(t.document()), signatureTimestamp(lt.document()),
+                "the signature timestamp is kept as it is");
+        assertValidatesAs(engine, lt.document(), "CAdES-BASELINE-LT");
+        assertValidatesAs(offline, lt.document(), "CAdES-BASELINE-LT");
+
+        hits = tsaHits();
+        ExtensionResult lta = engine.extend(lt.document(), to(Level.LTA));
+        assertEquals(hits + 1, tsaHits(), "an archive timestamp");
+        assertValidatesAs(offline, lta.document(), "CAdES-BASELINE-LTA");
+    }
+
+    @Test
+    void cadesWithoutTheNeededTimestampOrRevocationDataIsRefused() {
+        DssError e = fails(DssError.Code.EXTENSION_FAILED,
+                () -> noTsa.extend(Fixtures.read("cades/attached-der.p7m"), to(Level.LT)));
+        assertTrue(e.getMessage().contains("no TSA is configured"), e.getMessage());
+        byte[] t = engine.extend(Fixtures.read("cades/attached-der.p7m"), to(Level.T)).document();
+        int hits = tsaHits();
+        e = fails(DssError.Code.EXTENSION_FAILED, () -> offline.extend(t, to(Level.LT)));
+        assertTrue(e.getMessage().contains("Revocation data is missing"), e.getMessage());
+        assertEquals(hits, tsaHits());
+        fails(DssError.Code.EXTENSION_FAILED,
+                () -> engine.extend(Fixtures.read("tampered/cades/attached-der.p7m"), to(Level.LT)));
+        hits = tsaHits();
+        fails(DssError.Code.EXTENSION_FAILED, () -> engine.extend(Fixtures.read("cades/detached.txt.p7s"), to(Level.T)));
+        assertEquals(hits, tsaHits(), "a detached CMS spends no timestamp");
+    }
+
+    @Test
+    void onlyPdfsAndCmsAreExtended() {
         fails(DssError.Code.UNSUPPORTED_DOCUMENT,
                 () -> engine.extend("hello".getBytes(StandardCharsets.US_ASCII), to(Level.LT)));
         fails(DssError.Code.INVALID_ARGUMENT, () -> engine.extend(new byte[0], to(Level.LT)));

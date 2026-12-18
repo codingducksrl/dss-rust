@@ -200,16 +200,17 @@ pub struct TimestampSummary {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[non_exhaustive]
 pub struct Extended {
-    /// The extended PDF: the input (decoded, if it was base64 or PEM) followed by an incremental update.
+    /// The extended document: a PDF is the input (decoded, if it was base64 or PEM) followed by an incremental
+    /// update; a CMS is rewritten with the new timestamps and validation data.
     #[serde(skip)]
     pub document: Vec<u8>,
-    /// `"PDF"`.
+    /// `"PDF"` or `"CMS"`.
     pub container: String,
     /// Encodings removed from the input, e.g. `["base64"]`.
     #[serde(default)]
     pub transformations: Vec<String>,
-    /// The level the signatures were extended to, e.g. `"PAdES-BASELINE-LT"`. Signatures already above it are
-    /// left as they are.
+    /// The level the signatures were extended to, e.g. `"PAdES-BASELINE-LT"` or `"CAdES-BASELINE-LT"`.
+    /// Signatures already above it are left as they are.
     pub level: String,
 }
 

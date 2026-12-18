@@ -508,19 +508,20 @@ impl fmt::Debug for DetachedContent {
 }
 
 /// Baseline level: the target of [`Engine::extend`](crate::Engine::extend) (T, LT or LTA; the format follows the
-/// document, PAdES for a PDF) and of a signature ([`SignOptions::level`]).
+/// document, PAdES for a PDF, CAdES for a CMS) and of a signature ([`SignOptions::level`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum Level {
     /// BASELINE-B: the signature alone. Signing only: `extend` refuses it with
     /// [`ErrorCode::InvalidArgument`](crate::ErrorCode::InvalidArgument).
     B,
-    /// PAdES-BASELINE-T: a document timestamp for signatures that have none (needs [`Config::tsa`]).
+    /// BASELINE-T: a timestamp for signatures that have none, a document timestamp in a PDF, a signature
+    /// timestamp in a CMS (needs [`Config::tsa`]).
     T,
-    /// PAdES-BASELINE-LT: the certificates and revocation data the signatures and timestamps need. Extending a
+    /// BASELINE-LT: the certificates and revocation data the signatures and timestamps need. Extending a
     /// B-level signature to LT needs a timestamp first, so it needs [`Config::tsa`] too.
     Lt,
-    /// PAdES-BASELINE-LTA: LT, then a document timestamp over all of it (needs [`Config::tsa`]).
+    /// BASELINE-LTA: LT, then a timestamp over all of it (needs [`Config::tsa`]).
     Lta,
 }
 
